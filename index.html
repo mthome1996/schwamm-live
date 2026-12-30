@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Schwamm Live – Web-App 1.1 (30.12.2026): Startseite für Android, iPhone und PC. Lädt Schwamm Live (ab V255). -->
+<!-- Schwamm Live – Web-App 1.2 (30.12.2026): Startseite für Android, iPhone und PC. Lädt Schwamm Live (ab V255, Sprachnachrichten und Benachrichtigungen ab V259). -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -55,6 +55,10 @@
       <li>Schwamm Live über das neue Symbol öffnen</li>
     </ol>
     <div class="btns"><button type="button" class="second" id="installLater">Im Browser weiter</button><button type="button" id="installNow" class="hidden">Installieren</button></div>
+  </div>
+  <div id="notify" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="notifyTitle">
+    <div class="top"><img src="icon-192.png" alt=""><div><h2 id="notifyTitle">Benachrichtigungen einschalten</h2><p id="notifyText">Neue Chatnachrichten erscheinen als Pop-up auf dem Handy, auch wenn Schwamm Live geschlossen ist. Angezeigt wird nur, wer geschrieben hat.</p></div></div>
+    <div class="btns"><button type="button" class="second" id="notifyLater">Später</button><button type="button" id="notifyNow">Einschalten</button></div>
   </div>
   <div id="open" class="sheet hidden" role="dialog" aria-labelledby="openTitle"><h2 id="openTitle"></h2><p id="openName" style="margin-top:6px;overflow-wrap:anywhere"></p><div class="btns"><button type="button" class="second" id="openNo">Schließen</button><button type="button" id="openYes">Öffnen</button></div></div>
 <script src="app.js"></script>

@@ -1,5 +1,5 @@
-# Schwamm Live – Web-App-Startseite 1.1 (30.12.2026)
-**1.1:** Aufforderung zum Installieren sofort beim ersten Start (Android und iPhone). **1.0:** erste Fassung.
+# Schwamm Live – Web-App-Startseite 1.2 (30.12.2026)
+**1.2:** Sprachnachrichten aufnehmen, Pop-up-Benachrichtigungen (Web Push, ohne Firebase). **1.1:** Aufforderung zum Installieren sofort beim ersten Start (Android und iPhone). **1.0:** erste Fassung.
 
 Ersetzt die Android-APK. Läuft auf Android, iPhone und PC; lädt Schwamm Live (ab V255).
 

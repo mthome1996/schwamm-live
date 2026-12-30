@@ -1,11 +1,12 @@
-/* Schwamm Live – Web-App 1.1 (30.12.2026): gemeinsame Startseite für Android, iPhone und PC.
+/* Schwamm Live – Web-App 1.2 (30.12.2026): gemeinsame Startseite für Android, iPhone und PC.
+ * 1.2: Sprachnachrichten aufnehmen (Google sperrt das Mikrofon in Apps-Script-Seiten) und Pop-up-Benachrichtigungen.
  * 1.1: Aufforderung zum Installieren sofort beim ersten Start, auf Android und iPhone.
  * Ersetzt die Android-APK. Lädt Schwamm Live in einem Rahmen und übernimmt: angemeldet bleiben, Tastatur, Dateien, Links, Zurück-Taste.
  * Die Anmeldung wird nur mit Seiten von Google Apps Script ausgetauscht.
  */
 (function () {
   'use strict';
-  var VERSION = 'web-1.1', SESSION_KEY = 'schwamm_live_session', INSTALL_KEY = 'schwamm_live_install';
+  var VERSION = 'web-1.2', SESSION_KEY = 'schwamm_live_session', INSTALL_KEY = 'schwamm_live_install', NOTIFY_KEY = 'schwamm_live_notify';
   var URL_LIVE = 'https://script.google.com/macros/s/AKfycbxNXQD2M6kPbzK0u4_ZMK6Mj84iGq59mdsBVvMIsHPtkl7n3Yv6gBzx4tlfB2rthsKW3g/exec';
   var $ = function (id) { return document.getElementById(id); };
   var frame = $('frame'), box = $('box'), inner = null, innerOrigin = '', ready = false, timer = null, backTimer = null, action = null, prompt = null;
@@ -64,10 +65,13 @@
       if (!trusted(ev.origin)) return;
       inner = ev.source; innerOrigin = ev.origin; ready = true; clearTimeout(timer); show('none');
       tell({ type: 'schwamm-app', platform: phone ? (ios ? 'ios-web' : 'android-web') : 'pc-web', version: VERSION, secure: true, native: phone, token: read(SESSION_KEY) });
+      takeChat();
       return;
     }
     if (ev.source !== inner || ev.origin !== innerOrigin) return;
     if (d.type === 'schwamm-session') write(SESSION_KEY, String(d.token || '').slice(0, 300));
+    else if (d.type === 'schwamm-rec') record(d);
+    else if (d.type === 'schwamm-push-key') { pushKey = String(d.key || ''); pushStart(false); }
     else if (d.type === 'schwamm-reload') load();
     else if (d.type === 'schwamm-download') download(d);
     else if (d.type === 'schwamm-open-url') openUrl(d.url);
@@ -97,6 +101,65 @@
   $('installNow').onclick = function () { if (!prompt) return; var p = prompt; prompt = null; p.prompt(); p.userChoice.then(function (c) { if (c && c.outcome !== 'accepted') write(INSTALL_KEY, String(Date.now())); installUi(''); }).catch(function () { installUi(''); }); };
   // iPhone sofort; Android wartet kurz auf den Installieren-Knopf des Browsers, sonst die Anleitung.
   setTimeout(offerInstall, ios ? 400 : 4000);
+
+  // ---- Sprachnachrichten: aufnehmen und als Datei an Schwamm Live übergeben (höchstens 3 Minuten) ----
+  var rec = null;
+  function recMime() { var l = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus']; for (var i = 0; i < l.length; i++) if (MediaRecorder.isTypeSupported(l[i])) return l[i]; return ''; }
+  function recFree(r) { clearTimeout(r.limit); if (r.stream) r.stream.getTracks().forEach(function (t) { t.stop(); }); if (rec === r) rec = null; }
+  function record(d) {
+    var r = rec;
+    if (d.cmd === 'start') {
+      if (r) { r.drop = true; try { r.mr && r.mr.state !== 'inactive' ? r.mr.stop() : recFree(r); } catch (e) { recFree(r); } }
+      r = rec = { chunks: [], at: 0 };
+      if (!navigator.mediaDevices || !window.MediaRecorder) { rec = null; tell({ type: 'schwamm-rec', state: 'error', reason: 'missing' }); return; }
+      navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (s) {
+        r.stream = s; if (rec !== r || r.drop) { recFree(r); return; }
+        var m = recMime(), mr = r.mr = new MediaRecorder(s, m ? { mimeType: m, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 });
+        mr.ondataavailable = function (e) { if (e.data && e.data.size) r.chunks.push(e.data); };
+        mr.onstop = function () {
+          var ms = Date.now() - r.at; recFree(r); if (r.drop) return;
+          var b = new Blob(r.chunks, { type: mr.mimeType || m }), f = new FileReader();
+          f.onload = function () { tell({ type: 'schwamm-rec', state: 'data', mime: b.type, ms: ms, auto: !!r.auto, base64: String(f.result).split(',')[1] || '' }); };
+          f.onerror = function () { tell({ type: 'schwamm-rec', state: 'error', reason: 'read' }); }; f.readAsDataURL(b);
+        };
+        mr.start(1000); r.at = Date.now(); r.limit = setTimeout(function () { r.auto = true; try { mr.stop(); } catch (e) {} }, 180000);
+        tell({ type: 'schwamm-rec', state: 'on' });
+      }).catch(function (e) { recFree(r); if (!r.drop) tell({ type: 'schwamm-rec', state: 'error', reason: e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'blocked' : 'missing' }); });
+    } else if (r) {
+      if (d.cmd === 'cancel') r.drop = true;
+      if (r.mr && r.mr.state !== 'inactive') r.mr.stop(); else if (r.drop) { if (r.stream) recFree(r); else rec = null; }
+    }
+  }
+
+  // ---- Pop-up-Benachrichtigungen: nur in der installierten App bzw. am PC, erst nach eigenem Fingertipp ----
+  var pushKey = '';
+  function b64(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); var b = atob(s + '='.repeat((4 - s.length % 4) % 4)), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+  function same(buf, a) { if (!buf) return true; var x = new Uint8Array(buf); return x.length === a.length && x.every(function (v, i) { return v === a[i]; }); }
+  function subscribe() {
+    var key = b64(pushKey);
+    return navigator.serviceWorker.ready.then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (s) { return s && !same(s.options && s.options.applicationServerKey, key) ? s.unsubscribe().then(function () { return null; }) : s; })
+        .then(function (s) { return s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }); });
+    }).then(function (s) { var k = s.toJSON(), c = function (x) { return String(x).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }; tell({ type: 'schwamm-push', device: 'web:' + JSON.stringify({ e: k.endpoint, p: c(k.keys.p256dh), a: c(k.keys.auth) }) }); });
+  }
+  function notifyUi(on) { $('notify').classList.toggle('hidden', !on); $('shade').classList.toggle('hidden', !on); }
+  function pushStart() {
+    if (!pushKey || !('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
+    if (Notification.permission === 'granted') { subscribe().catch(function () {}); return; }
+    if (Notification.permission !== 'default' || !phone || !installed || Date.now() - (+read(NOTIFY_KEY) || 0) < 2592e5) return;
+    notifyUi(true);
+  }
+  $('notifyLater').onclick = function () { write(NOTIFY_KEY, String(Date.now())); notifyUi(false); };
+  $('notifyNow').onclick = function () {
+    var ask; try { ask = Notification.requestPermission(); } catch (e) { ask = Promise.reject(e); }
+    Promise.resolve(ask).then(function (p) { notifyUi(false); if (p === 'granted') return subscribe(); write(NOTIFY_KEY, String(Date.now())); })
+      .catch(function () { notifyUi(false); ask2('Benachrichtigungen konnten nicht eingeschaltet werden', 'Bitte später noch einmal versuchen.'); });
+  };
+  function ask2(title, text) { ask(title, text, 'OK', function () {}); }
+  // Tipp auf eine Benachrichtigung öffnet den passenden Chat (auch wenn die App erst startet).
+  function openChat(k) { if (k && ready) tell({ type: 'schwamm-open-chat', chat: String(k) }); }
+  function takeChat() { if (!window.caches) return; caches.open('schwamm-live-chat').then(function (c) { return c.match('offen').then(function (r) { if (!r) return; return r.text().then(function (k) { c.delete('offen'); setTimeout(function () { openChat(k); }, 300); }); }); }).catch(function () {}); }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.type === 'open-chat' && ready) takeChat(); });
 
   $('retry').onclick = load;
   window.addEventListener('online', function () { if (!ready) load(); });
