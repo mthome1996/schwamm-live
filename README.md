@@ -1,1 +1,8 @@
-# schwamm-live
+# Schwamm Live – Web-App-Startseite 1.0 (30.12.2026)
+Ersetzt die Android-APK. Läuft auf Android, iPhone und PC; lädt Schwamm Live (ab V255).
+
+**Auf eigenen Server legen:** alle Dateien in ein Verzeichnis kopieren, z. B. `https://wiki.schwamm.saarland/`. Voraussetzung: gültiges HTTPS-Zertifikat. Kein PHP, keine Datenbank nötig. `manifest.webmanifest` als `application/manifest+json` ausliefern.
+
+**Erlaubte Adressen** stehen in Schwamm Live (`Index`, `SL_APP_ORIGINS`): `https://wiki.schwamm.saarland` und `https://mthome1996.github.io`. Unter anderen Adressen funktioniert „angemeldet bleiben“ nicht.
+
+**Keine Zugangsdaten enthalten.** Der Zugriff auf Schwamm Live ist durch die Anmeldung geschützt.
