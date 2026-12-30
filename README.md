@@ -1,4 +1,6 @@
-# Schwamm Live – Web-App-Startseite 1.0 (30.12.2026)
+# Schwamm Live – Web-App-Startseite 1.1 (30.12.2026)
+**1.1:** Aufforderung zum Installieren sofort beim ersten Start (Android und iPhone). **1.0:** erste Fassung.
+
 Ersetzt die Android-APK. Läuft auf Android, iPhone und PC; lädt Schwamm Live (ab V255).
 
 **Auf eigenen Server legen:** alle Dateien in ein Verzeichnis kopieren, z. B. `https://wiki.schwamm.saarland/`. Voraussetzung: gültiges HTTPS-Zertifikat. Kein PHP, keine Datenbank nötig. `manifest.webmanifest` als `application/manifest+json` ausliefern.

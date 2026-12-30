@@ -1,6 +1,6 @@
-/* Schwamm Live – Web-App 1.0: hält nur die Startseite bereit, damit sie sofort öffnet und offline einen Hinweis zeigt.
+/* Schwamm Live – Web-App 1.1: hält nur die Startseite bereit, damit sie sofort öffnet und offline einen Hinweis zeigt.
  * Schwamm Live selbst (script.google.com) wird nie zwischengespeichert. Neuer Stand: Versionsnummer in CACHE erhöhen. */
-const CACHE = 'schwamm-live-web-1.0';
+const CACHE = 'schwamm-live-web-1.1';
 const FILES = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'logo.png', 'icon-192.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('schwamm-live-web-') && x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));

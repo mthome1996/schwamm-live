@@ -1,10 +1,11 @@
-/* Schwamm Live – Web-App 1.0 (30.12.2026): gemeinsame Startseite für Android, iPhone und PC.
+/* Schwamm Live – Web-App 1.1 (30.12.2026): gemeinsame Startseite für Android, iPhone und PC.
+ * 1.1: Aufforderung zum Installieren sofort beim ersten Start, auf Android und iPhone.
  * Ersetzt die Android-APK. Lädt Schwamm Live in einem Rahmen und übernimmt: angemeldet bleiben, Tastatur, Dateien, Links, Zurück-Taste.
  * Die Anmeldung wird nur mit Seiten von Google Apps Script ausgetauscht.
  */
 (function () {
   'use strict';
-  var VERSION = 'web-1.0', SESSION_KEY = 'schwamm_live_session', INSTALL_KEY = 'schwamm_live_install';
+  var VERSION = 'web-1.1', SESSION_KEY = 'schwamm_live_session', INSTALL_KEY = 'schwamm_live_install';
   var URL_LIVE = 'https://script.google.com/macros/s/AKfycbxNXQD2M6kPbzK0u4_ZMK6Mj84iGq59mdsBVvMIsHPtkl7n3Yv6gBzx4tlfB2rthsKW3g/exec';
   var $ = function (id) { return document.getElementById(id); };
   var frame = $('frame'), box = $('box'), inner = null, innerOrigin = '', ready = false, timer = null, backTimer = null, action = null, prompt = null;
@@ -63,7 +64,7 @@
       if (!trusted(ev.origin)) return;
       inner = ev.source; innerOrigin = ev.origin; ready = true; clearTimeout(timer); show('none');
       tell({ type: 'schwamm-app', platform: phone ? (ios ? 'ios-web' : 'android-web') : 'pc-web', version: VERSION, secure: true, native: phone, token: read(SESSION_KEY) });
-      setTimeout(offerInstall, 1500); return;
+      return;
     }
     if (ev.source !== inner || ev.origin !== innerOrigin) return;
     if (d.type === 'schwamm-session') write(SESSION_KEY, String(d.token || '').slice(0, 300));
@@ -77,15 +78,25 @@
   function arm() { try { history.pushState({ sl: 1 }, ''); } catch (e) {} }
   if (phone && !ios) { arm(); window.addEventListener('popstate', function () { if (!ready || !tell({ type: 'schwamm-back' })) return; clearTimeout(backTimer); backTimer = setTimeout(function () { arm(); }, 900); }); }
 
-  // Hinweis zum Ablegen auf dem Startbildschirm: nur im Handy-Browser, nach „Später“ zwei Wochen Ruhe.
-  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); prompt = e; if (ready) offerInstall(); });
-  window.addEventListener('appinstalled', function () { $('install').classList.add('hidden'); prompt = null; });
-  function offerInstall() {
-    if (installed || !phone || (!ios && !prompt) || Date.now() - (+read(INSTALL_KEY) || 0) < 12096e5) return;
-    $('installIos').classList.toggle('hidden', !ios); $('installNow').classList.toggle('hidden', ios); $('install').classList.remove('hidden');
+  // Installieren: sofort beim ersten Start im Handy-Browser. Android bietet einen echten Knopf, beim iPhone erlaubt Apple nur die Anleitung.
+  // Nach „Im Browser weiter“ kommt der Hinweis nach drei Tagen wieder; in der installierten App nie.
+  function installUi(mode) {
+    $('installIos').classList.toggle('hidden', mode !== 'ios'); $('installMenu').classList.toggle('hidden', mode !== 'menu'); $('installNow').classList.toggle('hidden', mode !== 'button');
+    $('installLater').classList.toggle('hidden', false); $('install').classList.toggle('hidden', !mode); $('shade').classList.toggle('hidden', !mode);
   }
-  $('installLater').onclick = function () { write(INSTALL_KEY, String(Date.now())); $('install').classList.add('hidden'); };
-  $('installNow').onclick = function () { $('install').classList.add('hidden'); if (prompt) { prompt.prompt(); prompt = null; } };
+  function offerInstall() {
+    if (installed || !phone || Date.now() - (+read(INSTALL_KEY) || 0) < 2592e5) return;
+    installUi(ios ? 'ios' : prompt ? 'button' : 'menu');
+  }
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); prompt = e; offerInstall(); });
+  window.addEventListener('appinstalled', function () {
+    prompt = null; write(INSTALL_KEY, String(Date.now())); installUi('button'); $('installNow').classList.add('hidden');
+    $('installTitle').textContent = 'Schwamm Live ist installiert'; $('installText').textContent = 'Bitte ab jetzt über das neue Symbol auf dem Startbildschirm öffnen.';
+  });
+  $('installLater').onclick = function () { write(INSTALL_KEY, String(Date.now())); installUi(''); };
+  $('installNow').onclick = function () { if (!prompt) return; var p = prompt; prompt = null; p.prompt(); p.userChoice.then(function (c) { if (c && c.outcome !== 'accepted') write(INSTALL_KEY, String(Date.now())); installUi(''); }).catch(function () { installUi(''); }); };
+  // iPhone sofort; Android wartet kurz auf den Installieren-Knopf des Browsers, sonst die Anleitung.
+  setTimeout(offerInstall, ios ? 400 : 4000);
 
   $('retry').onclick = load;
   window.addEventListener('online', function () { if (!ready) load(); });
