@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<!-- Schwamm Live – Aufnahmefenster 1.0 (30.12.2026): nimmt Sprachnachrichten für die normale Schwamm-Live-Version auf (ab V261).
+     Google sperrt das Mikrofon in Schwamm Live selbst. Die Aufnahme geht nur an das Schwamm-Live-Fenster, das dieses Fenster geöffnet hat; hier wird nichts gespeichert. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Sprachnachricht – Schwamm Live</title>
+<link rel="icon" href="favicon.png">
+<style>
+  *{box-sizing:border-box}html,body{margin:0;height:100%}
+  body{display:grid;place-items:center;background:#fff;color:#1f3a53;font-family:system-ui,-apple-system,Roboto,Arial,sans-serif;padding:16px}
+  main{width:100%;max-width:340px;text-align:center}
+  img{width:104px;height:auto}
+  #time{font-size:46px;font-weight:700;margin:14px 0 2px;font-variant-numeric:tabular-nums}
+  #text{margin:0 0 20px;font-size:16px;line-height:1.4;color:#4d606f;min-height:23px}
+  #text.live::before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;background:#d12b1f;margin-right:8px;animation:b 1.2s ease-in-out infinite}
+  @keyframes b{50%{opacity:.25}}@media(prefers-reduced-motion:reduce){#text.live::before{animation:none}}
+  div{display:flex;gap:10px}button{flex:1;min-height:50px;border:0;border-radius:12px;font-family:inherit;font-size:16.5px;font-weight:600;cursor:pointer;background:#dfe7ee;color:#1f3a53}
+  #send{background:#17803a;color:#fff}button:disabled{opacity:.5;cursor:default}button:focus-visible{outline:3px solid #7fb2dc;outline-offset:2px}.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+  <img src="logo.png" alt="Schwamm">
+  <p id="time" aria-hidden="true">0:00</p>
+  <p id="text" role="status"></p>
+  <div><button id="drop" type="button"></button><button id="send" type="button" disabled></button></div>
+</main>
+<script>
+(function () {
+  'use strict';
+  var $ = function (i) { return document.getElementById(i); }, app = window.opener, target = '', stream = null, mr = null, chunks = [], at = 0, tick = 0, drop = false, auto = false, done = false, started = false;
+  var L = {
+    de: ['Mikrofon wird geöffnet …', 'Aufnahme läuft', 'Wird übergeben …', 'Verwerfen', 'Senden', 'Das Mikrofon ist gesperrt. Bitte in den Einstellungen des Browsers für diese Seite erlauben.', 'Das Mikrofon konnte nicht geöffnet werden.', 'Schließen', 'Bitte die Sprachnachricht im Chat von Schwamm Live starten.'],
+    en: ['Opening microphone …', 'Recording', 'Handing over …', 'Discard', 'Send', 'The microphone is blocked. Please allow it for this page in your browser settings.', 'The microphone could not be opened.', 'Close', 'Please start the voice message in the Schwamm Live chat.'],
+    fr: ['Ouverture du micro …', 'Enregistrement en cours', 'Transfert …', 'Supprimer', 'Envoyer', 'Le micro est bloqué. Veuillez l’autoriser pour cette page dans les réglages du navigateur.', 'Le micro n’a pas pu être ouvert.', 'Fermer', 'Veuillez démarrer le message vocal dans le chat de Schwamm Live.']
+  }, t = L.de;
+  function tell(m) { m.type = 'schwamm-recwin'; try { app.postMessage(m, target || '*'); } catch (e) {} }
+  function free() { clearInterval(tick); if (stream) stream.getTracks().forEach(function (x) { x.stop(); }); stream = null; }
+  function say(n, live) { $('text').textContent = t[n]; $('text').className = live ? 'live' : ''; }
+  function labels() { $('drop').textContent = t[3]; $('send').textContent = t[4]; }
+  function end(n) { free(); $('time').classList.add('hidden'); say(n); $('send').classList.add('hidden'); $('drop').textContent = t[7]; }
+  function mime() { var l = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus']; for (var i = 0; i < l.length; i++) if (MediaRecorder.isTypeSupported(l[i])) return l[i]; return ''; }
+  function start() {
+    say(0);
+    if (!navigator.mediaDevices || !window.MediaRecorder) { end(6); tell({ state: 'error', reason: 'missing' }); return; }
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (s) {
+      stream = s; if (drop) { free(); return; }
+      var m = mime(); mr = new MediaRecorder(s, m ? { mimeType: m, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 });
+      mr.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      mr.onstop = function () {
+        var ms = Date.now() - at; free(); if (drop) return;
+        done = true; say(2); $('send').disabled = $('drop').disabled = true;
+        var b = new Blob(chunks, { type: mr.mimeType || m }), f = new FileReader();
+        f.onload = function () { tell({ state: 'data', mime: b.type, ms: ms, auto: auto, base64: String(f.result).split(',')[1] || '' }); setTimeout(function () { window.close(); }, 2500); };
+        f.onerror = function () { tell({ state: 'error', reason: 'read' }); end(6); $('drop').disabled = false; }; f.readAsDataURL(b);
+      };
+      mr.start(1000); at = Date.now(); say(1, true); $('send').disabled = false; $('send').focus(); tell({ state: 'on' });
+      tick = setInterval(function () { var s = Math.floor((Date.now() - at) / 1000); $('time').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); if (s >= 180) { auto = true; send(); } }, 250);
+    }).catch(function (e) { var no = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError'); end(no ? 5 : 6); tell({ state: 'error', reason: no ? 'blocked' : 'missing' }); });
+  }
+  function send() { if (mr && mr.state !== 'inactive') mr.stop(); }
+  function cancel() { if (done && !$('drop').disabled) { window.close(); return; } drop = true; if (mr && mr.state !== 'inactive') mr.stop(); free(); tell({ state: 'cancel' }); window.close(); }
+  $('send').onclick = send; $('drop').onclick = cancel;
+  window.addEventListener('pagehide', function () { if (!done && !drop && target) { drop = true; free(); tell({ state: 'cancel' }); } });
+  // Nur das Schwamm-Live-Fenster, das dieses Fenster geöffnet hat, darf die Aufnahme starten und bekommt sie.
+  window.addEventListener('message', function (ev) {
+    var d = ev.data || {}; if (!app || ev.source !== app || d.type !== 'schwamm-recwin' || !/^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(ev.origin)) return;
+    if (d.cmd === 'start' && !started) { started = true; target = ev.origin; t = L[d.lang] || L.de; document.documentElement.lang = d.lang in L ? d.lang : 'de'; labels(); start(); }
+    else if (d.cmd === 'cancel') { drop = true; send(); free(); window.close(); }
+    else if (d.cmd === 'done') window.close();
+  });
+  labels();
+  if (!app) { end(8); return; }
+  say(0); tell({ state: 'ready' });
+})();
+</script>
+</body>
+</html>
